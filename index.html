@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SketchCourt — AI Doodle Jury</title>
+  <meta
+    name="description"
+    content="Draw silly prompts against the clock and face a hilarious AI art jury powered by Pollinations vision models."
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <script
+    defer
+    src="https://cdn.jsdelivr.net/npm/@pollinations/ui@0.1.0-alpha.70/dist/connect.js"
+  ></script>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="studio-bg" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+          <rect x="3" y="3" width="18" height="18" rx="4" fill="#FAF6EE" />
+          <path d="M7 16.5C8.6 12 10.2 9.5 12.1 11.4C13.8 13.1 15.1 9 17.2 7.8" stroke="#E8553E" stroke-width="2.4" stroke-linecap="round" />
+          <circle cx="17.2" cy="7.8" r="1.8" fill="#181614" />
+        </svg>
+      </div>
+      <div class="brand-text">
+        <span class="brand-name">SketchCourt</span>
+        <span class="brand-sub">ai doodle jury</span>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <label class="model-picker" title="Quest-credit compatible vision model">
+        <span class="model-dot"></span>
+        <select id="model-select" aria-label="Vision model">
+          <option value="openai/gpt-6-luna">gpt-6-luna · vision</option>
+          <option value="openai/gpt-5.4-nano">gpt-5.4-nano · vision</option>
+          <option value="z-ai/glm-5.3-flash">glm-5.3-flash · vision</option>
+        </select>
+      </label>
+
+      <div class="usage-pill" id="usage-pill" title="Estimated Quest credit spent this session">
+        <span class="usage-dot"></span>
+        <span id="usage-text">0 calls · $0.0000</span>
+      </div>
+
+      <div class="connect-wrap" id="connect-wrap">
+        <polli-connect
+          id="polli-connect"
+          models="text"
+          budget="1"
+          expiry="7"
+          permissions="profile,usage"
+          label="Connect Pollinations"
+        ></polli-connect>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <!-- Auth Banner -->
+    <div class="auth-banner" id="auth-banner" role="status">
+      <div>
+        <span class="eyebrow">Quest Credit Ready</span>
+        <p>
+          Draw freely right now — then connect <strong>Pollinations</strong> (requests only
+          <code>text</code>/vision access with a <code>$1</code> safety cap) to summon the jury.
+          Each verdict costs roughly <code>$0.0003</code>.
+        </p>
+      </div>
+      <button type="button" class="btn btn-vermilion btn-sm" id="cta-connect">Connect now</button>
+    </div>
+
+    <!-- Prompt Strip -->
+    <section class="prompt-bar">
+      <div class="prompt-left">
+        <div class="prompt-tags">
+          <span class="tag tag-gold" id="prompt-mode-tag">Daily Case</span>
+          <span class="tag tag-soft" id="prompt-diff-tag">Classic</span>
+        </div>
+        <h1 class="prompt-title" id="prompt-text">A very nervous toaster</h1>
+      </div>
+
+      <div class="prompt-actions">
+        <div class="timer-switch" role="group" aria-label="Timer duration">
+          <button type="button" class="chip is-active" data-seconds="0" id="timer-free">Free</button>
+          <button type="button" class="chip" data-seconds="60" id="timer-60">60s</button>
+          <button type="button" class="chip" data-seconds="30" id="timer-30">30s</button>
+        </div>
+
+        <div class="timer-readout" id="timer-readout" hidden>
+          <span class="timer-dot"></span>
+          <span id="timer-text">60s</span>
+        </div>
+
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-daily" title="Daily prompt">Daily</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-shuffle" title="Random prompt">Shuffle</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-custom" title="Write your own prompt">Custom</button>
+      </div>
+    </section>
+
+    <!-- Custom Prompt Drawer -->
+    <form class="custom-drawer" id="custom-form" hidden>
+      <input
+        type="text"
+        id="custom-input"
+        maxlength="64"
+        placeholder="e.g. A penguin applying for a mortgage…"
+        aria-label="Custom drawing prompt"
+      />
+      <button type="submit" class="btn btn-vermilion btn-sm">Use prompt</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="custom-cancel">Cancel</button>
+    </form>
+
+    <!-- Main Two-Column Studio -->
+    <section class="studio">
+      <!-- Left: Sketchbook Paper + Tools -->
+      <div class="easel">
+        <div class="paper-wrap">
+          <div class="tape tape-l" aria-hidden="true"></div>
+          <div class="tape tape-r" aria-hidden="true"></div>
+          <canvas
+            id="draw-canvas"
+            width="640"
+            height="480"
+            aria-label="Drawing canvas"
+          ></canvas>
+          <div class="paper-hint" id="paper-hint">Sketch here — mouse or touch</div>
+          <div class="times-up-pill" id="times-up-pill" hidden>Time's up! Pens down.</div>
+        </div>
+
+        <div class="toolbar">
+          <div class="swatches" id="swatches" role="group" aria-label="Marker colors"></div>
+
+          <div class="tool-divider" aria-hidden="true"></div>
+
+          <div class="sizes" role="group" aria-label="Brush size">
+            <button type="button" class="size-btn" data-size="4" title="Fine pen">
+              <span style="width:6px;height:6px;"></span>
+            </button>
+            <button type="button" class="size-btn is-active" data-size="9" title="Marker">
+              <span style="width:11px;height:11px;"></span>
+            </button>
+            <button type="button" class="size-btn" data-size="18" title="Chunky brush">
+              <span style="width:16px;height:16px;"></span>
+            </button>
+          </div>
+
+          <div class="tool-divider" aria-hidden="true"></div>
+
+          <div class="tool-btns">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-eraser" title="Toggle eraser">Eraser</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-undo" title="Undo (Ctrl+Z)" disabled>Undo</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-clear" title="Clear canvas">Clear</button>
+          </div>
+        </div>
+
+        <!-- Judge Picker + Submit -->
+        <div class="submit-row">
+          <div class="judge-pills" role="group" aria-label="Choose judge">
+            <button type="button" class="judge-pill is-active" data-judge="jury">
+              <span>Full Jury</span>
+              <small>3 judges</small>
+            </button>
+            <button type="button" class="judge-pill" data-judge="critique">
+              <span>Critique</span>
+              <small>Snobby</small>
+            </button>
+            <button type="button" class="judge-pill" data-judge="hype">
+              <span>Coach</span>
+              <small>Hype</small>
+            </button>
+            <button type="button" class="judge-pill" data-judge="literal">
+              <span>Literal</span>
+              <small>Forensic</small>
+            </button>
+          </div>
+
+          <button type="button" class="btn btn-vermilion btn-judge" id="btn-judge">
+            <span id="judge-btn-label">Submit to Jury</span>
+          </button>
+        </div>
+
+        <div class="status-msg" id="status-msg" hidden></div>
+      </div>
+
+      <!-- Right: Verdict Docket -->
+      <aside class="docket" aria-live="polite">
+        <div class="docket-head">
+          <div>
+            <h2>Verdict Docket</h2>
+            <p class="docket-sub">Live vision critique via <code>/v1/chat/completions</code></p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-download-card" hidden>
+            Save card
+          </button>
+        </div>
+
+        <!-- Empty State -->
+        <div class="docket-empty" id="docket-empty">
+          <div class="empty-stamp">AWAITING EXHIBIT</div>
+          <p>
+            Draw the prompt on the sketchbook, pick a judge (or summon the
+            <strong>Full Jury</strong> in one call), and press
+            <strong>Submit to Jury</strong>.
+          </p>
+          <ul class="mini-features">
+            <li>Blind guess of what your doodle actually looks like</li>
+            <li>Score 0–100 with Recognizability, Creativity &amp; Confidence</li>
+            <li>Downloadable poster PNG with your stamp &amp; quote</li>
+          </ul>
+        </div>
+
+        <!-- Populated Verdict -->
+        <div class="verdict-card" id="verdict-card" hidden>
+          <div class="verdict-hero">
+            <div class="score-block">
+              <span class="score-label">Final Score</span>
+              <strong class="score-value" id="v-score">84</strong>
+            </div>
+            <div class="rubber-stamp" id="v-stamp">GALLERY WORTHY</div>
+          </div>
+
+          <div class="blind-guess">
+            <span class="bg-label">What the jury sees</span>
+            <p id="v-guess">"A stressed kitchen appliance with tiny panic arms."</p>
+          </div>
+
+          <div class="subscores">
+            <div class="sub-row">
+              <span>Recognizability</span>
+              <div class="sub-track"><div class="sub-fill fill-cobalt" id="sub-rec"></div></div>
+              <strong id="sub-rec-val">82</strong>
+            </div>
+            <div class="sub-row">
+              <span>Creativity</span>
+              <div class="sub-track"><div class="sub-fill fill-gold" id="sub-cre"></div></div>
+              <strong id="sub-cre-val">90</strong>
+            </div>
+            <div class="sub-row">
+              <span>Confidence</span>
+              <div class="sub-track"><div class="sub-fill fill-emerald" id="sub-con"></div></div>
+              <strong id="sub-con-val">79</strong>
+            </div>
+          </div>
+
+          <div class="judge-notes" id="judge-notes"></div>
+
+          <div class="tip-box">
+            <span class="tip-label">Upgrade tip</span>
+            <p id="v-tip">Give the flying toast crumbs a tiny motion trail.</p>
+          </div>
+
+          <div class="verdict-actions">
+            <button type="button" class="btn btn-vermilion btn-sm" id="btn-next-round">Next prompt</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-redraw">Redraw</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-share-text">Copy verdict</button>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- Local Gallery Strip -->
+    <section class="gallery-section" id="gallery-section" hidden>
+      <div class="gallery-head">
+        <h2>Recent Exhibits <span class="count" id="gallery-count">0</span></h2>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-gallery">Clear gallery</button>
+      </div>
+      <div class="gallery-strip" id="gallery-strip"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-left">
+      <a href="https://pollinations.ai/?ref=badge" target="_blank" rel="noopener noreferrer" class="polli-badge-link">
+        <img
+          src="https://raw.githubusercontent.com/pollinations/pollinations/main/packages/ui/src/brand/badge-made-with.svg"
+          alt="Made with pollinations.ai"
+          height="24"
+        />
+      </a>
+      <span class="footer-note">
+        100% browser-side · Quest credit compatible · API key kept in session only
+      </span>
+    </div>
+    <div class="footer-right">
+      <a href="https://gen.pollinations.ai/docs" target="_blank" rel="noopener noreferrer">API Docs</a>
+      <span aria-hidden="true">·</span>
+      <a href="https://github.com/pollinations/pollinations/issues/23939" target="_blank" rel="noopener noreferrer">Quest #23939</a>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <canvas id="confetti-canvas" class="confetti-canvas" aria-hidden="true"></canvas>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
