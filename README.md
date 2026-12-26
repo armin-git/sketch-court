@@ -12,8 +12,8 @@ Built for [Pollinations Quest #23939](https://github.com/pollinations/pollinatio
 
 - **Tactile Sketchbook Canvas** — Smooth mouse and touch drawing, 7 marker swatches, 3 brush sizes, eraser, undo (`Ctrl+Z`), clear, and optional `30s` / `60s` / `Free` timer modes.
 - **18 Hilarious Prompts + Daily & Custom Cases** — From *"A very nervous toaster"* to *"A penguin applying for a mortgage"*.
-- **Full Jury (3 Personas in 1 Call)** — Switch between **Madame Critique** (museum curator), **Coach Hype** (wholesome cheerleader), **Captain Literal** (forensic engineer), or summon all 3 together in a single API call.
-- **Honest Blind Guess, Stamp & Sub-Scores** — Recognizability, Creativity, Confidence, animated rubber stamp (`MASTERPIECE` to `ABSTRACT CRIME`), plus an actionable upgrade tip.
+- **Full Jury + True Blind Guess** — Switch between **Madame Critique** (museum curator), **Coach Hype** (wholesome cheerleader), **Captain Literal** (forensic engineer), or summon all 3 together while a separate blind vision call guesses your sketch without seeing the prompt.
+- **Strict Scoring & Honest Feedback** — Recognizability, Creativity, Confidence, animated rubber stamp (`MASTERPIECE` to `ABSTRACT CRIME`), plus an actionable upgrade tip. Incomplete model responses surface a clear error so you can retry immediately.
 - **Shareable Poster PNG & Local Gallery** — Export a museum-framed verdict card straight from your browser and revisit past sketches saved in `localStorage`.
 
 ## Pollinations Pay & Credits

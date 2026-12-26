@@ -22,10 +22,26 @@ export const MODELS = {
   },
 };
 
-function clampScore(value, fallback = 50) {
-  const num = Number(value);
-  if (!Number.isFinite(num)) return fallback;
+function parseRequiredScore(value, fieldName) {
+  const isNumeric =
+    typeof value === "number" ||
+    (typeof value === "string" && value.trim() !== "");
+  const num = isNumeric ? Number(value) : NaN;
+  if (!Number.isFinite(num)) {
+    throw new Error(
+      `The jury returned an incomplete verdict (missing ${fieldName}). Please try again.`,
+    );
+  }
   return Math.max(0, Math.min(100, Math.round(num)));
+}
+
+function parseRequiredText(value, fieldName, maxLen) {
+  if (typeof value !== "string" || value.trim().length === 0) {
+    throw new Error(
+      `The jury returned an incomplete verdict (missing ${fieldName}). Please try again.`,
+    );
+  }
+  return value.trim().slice(0, maxLen);
 }
 
 function extractJsonObject(text) {
@@ -44,6 +60,15 @@ function extractJsonObject(text) {
   }
 }
 
+function buildBlindGuessPrompt() {
+  return [
+    "You are a blind viewer looking at a quick doodle with NO prompt given.",
+    "Describe honestly what you actually see (shapes, objects, creatures, or just squiggles).",
+    "Return ONLY a JSON object with this exact shape:",
+    '{ "guess": "short funny literal description of what you see (max 14 words)" }',
+  ].join("\n");
+}
+
 function buildSystemPrompt(judgeMode) {
   if (judgeMode === "jury") {
     return [
@@ -51,7 +76,6 @@ function buildSystemPrompt(judgeMode) {
       "Be genuinely observant about what is actually drawn (shapes, colors, blank areas, stick figures, extra details). If the canvas is nearly empty or off-topic, score honestly low.",
       "Return ONLY a JSON object with this exact shape:",
       `{
-  "guess": "short funny literal description of what you see (max 14 words)",
   "recognizability": 0-100,
   "creativity": 0-100,
   "confidence": 0-100,
@@ -71,7 +95,6 @@ function buildSystemPrompt(judgeMode) {
     "Look closely at what is actually drawn. If the canvas is blank or unrelated, score honestly low.",
     "Return ONLY a JSON object with this exact shape:",
     `{
-  "guess": "short funny literal description of what you see (max 14 words)",
   "recognizability": 0-100,
   "creativity": 0-100,
   "confidence": 0-100,
@@ -99,13 +122,7 @@ export class SketchJudgeClient {
     if (MODELS[id]) this.model = id;
   }
 
-  async judgeSketch({ promptText, imageDataUrl, judgeMode }) {
-    if (!this.apiKey) {
-      const err = new Error("Connect your Pollinations account first.");
-      err.code = "NOT_CONNECTED";
-      throw err;
-    }
-
+  async _callVisionJson({ systemPrompt, userText, imageDataUrl, maxTokens }) {
     const response = await fetch(API_URL, {
       method: "POST",
       headers: {
@@ -114,16 +131,16 @@ export class SketchJudgeClient {
       },
       body: JSON.stringify({
         model: this.model,
-        max_completion_tokens: 450,
+        max_completion_tokens: maxTokens,
         response_format: { type: "json_object" },
         messages: [
-          { role: "system", content: buildSystemPrompt(judgeMode) },
+          { role: "system", content: systemPrompt },
           {
             role: "user",
             content: [
               {
                 type: "text",
-                text: `Target prompt: "${promptText}". Judge this doodle honestly and explain why.`,
+                text: userText,
               },
               {
                 type: "image_url",
@@ -160,24 +177,66 @@ export class SketchJudgeClient {
     this.calls += 1;
     this.estimatedCost += promptTokens * pricing.promptPrice + outTokens * pricing.outPrice;
 
-    const judgesList = Array.isArray(parsed.judges) && parsed.judges.length > 0
-      ? parsed.judges.map((item) => {
-          const id = JUDGES[item.id] ? item.id : judgeMode === "jury" ? "critique" : judgeMode;
-          return {
-            id,
-            name: JUDGES[id].name,
-            score: clampScore(item.score, 50),
-            comment: String(item.comment || "A bold artistic statement.").slice(0, 260),
-          };
-        })
-      : [
-          {
-            id: judgeMode === "jury" ? "critique" : judgeMode,
-            name: JUDGES[judgeMode === "jury" ? "critique" : judgeMode].name,
-            score: clampScore(parsed.score, 50),
-            comment: String(parsed.comment || "Intriguing brushwork.").slice(0, 260),
-          },
-        ];
+    return parsed;
+  }
+
+  async judgeSketch({ promptText, imageDataUrl, judgeMode }) {
+    if (!this.apiKey) {
+      const err = new Error("Connect your Pollinations account first.");
+      err.code = "NOT_CONNECTED";
+      throw err;
+    }
+
+    const [blindParsed, parsed] = await Promise.all([
+      this._callVisionJson({
+        systemPrompt: buildBlindGuessPrompt(),
+        userText: "Guess what this doodle depicts without any hint.",
+        imageDataUrl,
+        maxTokens: 100,
+      }),
+      this._callVisionJson({
+        systemPrompt: buildSystemPrompt(judgeMode),
+        userText: `Target prompt: "${promptText}". Judge this doodle honestly and explain why.`,
+        imageDataUrl,
+        maxTokens: 450,
+      }),
+    ]);
+
+    const guess = parseRequiredText(blindParsed?.guess, "blind guess", 140);
+
+    let judgesList;
+    if (Array.isArray(parsed?.judges) && parsed.judges.length > 0) {
+      judgesList = parsed.judges.map((item, idx) => {
+        const id = JUDGES[item?.id] ? item.id : judgeMode === "jury" ? "critique" : judgeMode;
+        const label = JUDGES[id].name;
+        return {
+          id,
+          name: label,
+          score: parseRequiredScore(item?.score, `${label} score (#${idx + 1})`),
+          comment: parseRequiredText(item?.comment, `${label} comment (#${idx + 1})`, 260),
+        };
+      });
+    } else if (judgeMode !== "jury" && parsed && parsed.score !== undefined && parsed.comment !== undefined) {
+      const id = judgeMode;
+      const label = JUDGES[id].name;
+      judgesList = [
+        {
+          id,
+          name: label,
+          score: parseRequiredScore(parsed.score, `${label} score`),
+          comment: parseRequiredText(parsed.comment, `${label} comment`, 260),
+        },
+      ];
+    } else {
+      throw new Error(
+        "The jury returned an incomplete verdict (missing judge scores). Please try again.",
+      );
+    }
+    if (judgeMode === "jury" && judgesList.length < 3) {
+      throw new Error(
+        "The jury returned fewer than 3 judge scores. Please try again.",
+      );
+    }
 
     const score = Math.round(
       judgesList.reduce((sum, item) => sum + item.score, 0) / judgesList.length,
@@ -185,11 +244,11 @@ export class SketchJudgeClient {
 
     return {
       score,
-      guess: String(parsed.guess || "Something mysterious and expressive.").slice(0, 140),
-      recognizability: clampScore(parsed.recognizability, score),
-      creativity: clampScore(parsed.creativity, score),
-      confidence: clampScore(parsed.confidence, score),
-      tip: String(parsed.tip || "Add one bold defining detail.").slice(0, 160),
+      guess,
+      recognizability: parseRequiredScore(parsed?.recognizability, "recognizability score"),
+      creativity: parseRequiredScore(parsed?.creativity, "creativity score"),
+      confidence: parseRequiredScore(parsed?.confidence, "confidence score"),
+      tip: parseRequiredText(parsed?.tip, "drawing tip", 160),
       judges: judgesList,
       model: this.model,
     };

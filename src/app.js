@@ -353,6 +353,7 @@ function startNewRound(nextPromptIdx = null, custom = null) {
   }
   board.clear();
   resetTimer(state.timerDuration);
+  els.judgeBtnLabel.textContent = "Submit to Jury";
   setStatus("");
   renderPrompt();
 }
@@ -374,6 +375,7 @@ async function handleJudgeSubmit() {
   els.judgeBtnLabel.textContent = "Judging sketch…";
   setStatus("");
 
+  let failed = false;
   try {
     const promptText = currentPromptObj().text;
     const imageDataUrl = board.exportForVision();
@@ -392,11 +394,13 @@ async function handleJudgeSubmit() {
     els.usageText.textContent = client.getUsageText();
     if (verdict.score >= 75) launchConfetti();
   } catch (err) {
+    failed = true;
+    els.usageText.textContent = client.getUsageText();
     setStatus(err.message || "Could not reach the jury. Try again.", true);
   } finally {
     state.busy = false;
     els.btnJudge.disabled = false;
-    els.judgeBtnLabel.textContent = "Submit to Jury";
+    els.judgeBtnLabel.textContent = failed ? "Try Again" : "Submit to Jury";
   }
 }
 
