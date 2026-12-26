@@ -192,13 +192,13 @@ export class SketchJudgeClient {
         systemPrompt: buildBlindGuessPrompt(),
         userText: "Guess what this doodle depicts without any hint.",
         imageDataUrl,
-        maxTokens: 100,
+        maxTokens: 1000,
       }),
       this._callVisionJson({
         systemPrompt: buildSystemPrompt(judgeMode),
         userText: `Target prompt: "${promptText}". Judge this doodle honestly and explain why.`,
         imageDataUrl,
-        maxTokens: 450,
+        maxTokens: 1200,
       }),
     ]);
 
